@@ -324,6 +324,8 @@ function Ensure-QtRuntimeFromCraft {
     $craftEnv = Join-Path $CraftRoot 'craft\craftenv.ps1'
     if (Test-Path $craftEnv) {
         Write-Host "Sourcing Craft environment: $craftEnv"
+        # Same agent-shell variable build.ps1 clears: it breaks Craft's MSVC env dump (JSONDecodeError).
+        Remove-Item -Path Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
         . $craftEnv
         Set-Location $ProjectRoot
         if (-not (Test-HasQtOnPath)) {

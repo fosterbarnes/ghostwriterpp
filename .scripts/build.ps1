@@ -83,6 +83,9 @@ function Initialize-BuildEnvironment([Parameter(Mandatory)][string]$ProjectRoot)
     Write-Host "Sourcing Craft environment: $craftEnv"
     # craftenv.ps1 starts with `cls` / Clear-Host, which throws without a console buffer.
     function Clear-Host { }
+    # Some agent shells set this; VsDevCmd.bat then cannot run vswhere.exe from its pushd folder, and
+    # Craft's env dump gets the error text mixed into its JSON (JSONDecodeError).
+    Remove-Item -Path Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
     try {
         . $craftEnv
     }
