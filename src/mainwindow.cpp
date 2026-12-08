@@ -9,9 +9,11 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileOpenEvent>
 #include <QFont>
 #include <QFontDialog>
 #include <QGridLayout>
@@ -50,6 +52,8 @@
 #include <KActionCollection>
 #include <KHelpMenu>
 #include <KStandardAction>
+
+#include <utility>
 
 #include "export/exporter.h"
 #include "export/exporterfactory.h"
@@ -236,9 +240,27 @@ void applyWidgetSurfacePalette(QWidget *w, const QColor &background, const QColo
 }
 } // namespace
 
+// Identity key for "is this file already open": resolves symlinks and ".."
+// when the file exists (e.g. /var vs /private/var on macOS).
 static QString absoluteFileKey(const QString &path)
 {
-    return QFileInfo(path).absoluteFilePath();
+    const QFileInfo info(path);
+    const QString canonical = info.canonicalFilePath();
+    return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+}
+
+// "parentFolder/file.md" so same-named files are distinguishable.
+static QString fileLabelFor(const QString &filePath)
+{
+    const QFileInfo info(filePath);
+    const QString parent = info.dir().dirName();
+    return parent.isEmpty() ? info.fileName() : parent + QLatin1Char('/') + info.fileName();
+}
+
+// Tab text; untitled documents keep their display name.
+static QString tabLabelFor(const MarkdownDocument *doc)
+{
+    return doc->filePath().isEmpty() ? doc->displayName() : fileLabelFor(doc->filePath());
 }
 
 enum SidebarTabIndex {
@@ -489,6 +511,11 @@ MainWindow::MainWindow(const QString &filePath, QWidget *parent)
     // run. Apply the real width now so a restored "sidebar open" preference sticks.
     updateSidebarForWindowWidth(width());
     ensureSidebarSplitterSize(splitter, sidebar, width());
+
+    m_constructed = true;
+    for (const QString &path : std::exchange(m_pendingExternalOpens, {})) {
+        openExternalPath(path);
+    }
 }
 
 MainWindow::~MainWindow()
@@ -571,6 +598,18 @@ void MainWindow::keyPressEvent(QKeyEvent *e)
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event)
 {
+    // macOS delivers Finder double-clicks, Dock drops and `open` as
+    // QFileOpenEvent on qApp, not as argv.
+    if (obj == qApp && event->type() == QEvent::FileOpen) {
+        const QString path = static_cast<QFileOpenEvent *>(event)->file();
+        if (m_constructed) {
+            openExternalPath(path);
+        } else {
+            m_pendingExternalOpens << path;
+        }
+        return true;
+    }
+
     if (this->isFullScreen() && appSettings->hideMenuBarInFullScreenEnabled()) {
         if ((this->menuBar() == obj)
                 && (QEvent::Leave == event->type())
@@ -849,6 +888,8 @@ void MainWindow::refreshRecentFiles()
     } else {
         appAction(AppActions::ReopenLastClosed)->setEnabled(false);
     }
+
+    refreshFilesList();
 }
 
 void MainWindow::clearRecentFileHistory()
@@ -861,11 +902,16 @@ void MainWindow::clearRecentFileHistory()
         action->setData(QVariant());
         action->setVisible(false);
     }
+
+    refreshFilesList();
 }
 
 void MainWindow::changeDocumentDisplayName(const QString &displayName)
 {
     updateWindowTitleForDocument(displayName);
+
+    const MarkdownDocument *doc = currentDocument();
+    filePathIndicator->setText(doc ? QDir::toNativeSeparators(doc->filePath()) : QString());
 
     auto *dm = currentDocumentManager();
     if (dm && dm->document()->isModified()) {
@@ -909,7 +955,7 @@ void MainWindow::onOperationStarted(const QString &description)
         statusIndicator->setText(description);
     }
 
-    statisticsIndicator->hide();
+    filePathIndicator->hide();
     statusIndicator->show();
     this->update();
     qApp->processEvents();
@@ -918,7 +964,7 @@ void MainWindow::onOperationStarted(const QString &description)
 void MainWindow::onOperationFinished()
 {
     statusIndicator->setText(QString());
-    statisticsIndicator->show();
+    filePathIndicator->show();
     statusIndicator->hide();
     this->update();
     qApp->processEvents();
@@ -1152,7 +1198,7 @@ DocumentTab *MainWindow::addDocumentTab(const Bookmark &location, bool activate)
     editorStack->addWidget(editor);
     previewStack->addWidget(preview);
 
-    int tabIndex = tabBar->addTab(tab->document()->displayName());
+    int tabIndex = tabBar->addTab(tabLabelFor(tab->document()));
     tabBar->setTabToolTip(tabIndex, tab->document()->displayName());
 
     connect(editor, &MarkdownEditor::fontSizeChanged, this, &MainWindow::onFontSizeChanged);
@@ -1191,6 +1237,7 @@ DocumentTab *MainWindow::addDocumentTab(const Bookmark &location, bool activate)
         }
     }
 
+    refreshFilesList();
     return tab;
 }
 
@@ -1222,6 +1269,7 @@ void MainWindow::activateTab(int index)
     }
 
     adjustEditor();
+    refreshFilesList();
 }
 
 bool MainWindow::closeTabAt(int index)
@@ -1298,10 +1346,6 @@ void MainWindow::detachActiveTab(bool wasActive)
     if (findReplace) {
         findReplace->setEditor(nullptr);
     }
-    if (statisticsIndicator) {
-        statisticsIndicator->setDocumentStats(nullptr);
-    }
-
     activeTabIndex = -1;
 }
 
@@ -1331,6 +1375,8 @@ void MainWindow::removeTabWidgets(DocumentTab *tab, int index)
     if (activeTabIndex >= 0 && index < activeTabIndex) {
         activeTabIndex--;
     }
+
+    refreshFilesList();
 }
 
 void MainWindow::wireActiveTab()
@@ -1348,9 +1394,6 @@ void MainWindow::wireActiveTab()
         setFocusProxy(nullptr);
         changeDocumentDisplayName(QString());
         setWindowModified(false);
-        if (statisticsIndicator) {
-            statisticsIndicator->setDocumentStats(nullptr);
-        }
         documentStatsWidget->setWordCount(0);
         documentStatsWidget->setCharacterCount(0);
         documentStatsWidget->setSentenceCount(0);
@@ -1424,10 +1467,6 @@ void MainWindow::wireActiveTab()
     changeDocumentDisplayName(tab->document()->displayName());
     setWindowModified(tab->document()->isModified() && !appSettings->autoSaveEnabled());
 
-    if (statisticsIndicator) {
-        statisticsIndicator->setDocumentStats(stats);
-    }
-
     sessionStats->startNewSession(stats->wordCount());
 }
 
@@ -1481,6 +1520,100 @@ void MainWindow::persistOpenTabs()
         s.setValue(GW_SESSION_WORKSPACE_PATH_KEY, workspace->filePath());
     } else {
         s.remove(GW_SESSION_WORKSPACE_PATH_KEY);
+    }
+}
+
+void MainWindow::openPath(const QString &path)
+{
+    if (Workspace::isWorkspaceFile(path)) {
+        openWorkspaceAtPath(path, /*replaceTabs=*/ true);
+    } else {
+        addDocumentTab(Bookmark(path));
+    }
+}
+
+void MainWindow::openRecentFile(const QString &path)
+{
+    // The history entry carries the last cursor position.
+    Bookmark location = Library().lookup(path);
+    if (location.isNull()) {
+        location = Bookmark(path);
+    }
+
+    addDocumentTab(location);
+    refreshRecentFiles();
+}
+
+void MainWindow::refreshFilesList()
+{
+    if (!filesViewWidget || !filesViewWidget->isListMode()) {
+        return;
+    }
+
+    QList<FilesViewWidget::Entry> open;
+    QSet<QString> openKeys;
+    for (int i = 0; i < tabs.size(); ++i) {
+        const MarkdownDocument *doc = tabs[i]->document();
+        open.append({tabLabelFor(doc), doc->filePath(), i == activeTabIndex});
+        if (!doc->filePath().isEmpty()) {
+            openKeys.insert(absoluteFileKey(doc->filePath()));
+        }
+    }
+
+    QList<FilesViewWidget::Entry> recent;
+    if (appSettings->fileHistoryEnabled()) {
+        const BookmarkList history = Library().recentFiles();
+        for (const Bookmark &bm : history) {
+            if (!openKeys.contains(absoluteFileKey(bm.filePath()))) {
+                recent.append({fileLabelFor(bm.filePath()), bm.filePath(), false});
+            }
+        }
+    }
+
+    filesViewWidget->setEntries(open, recent);
+}
+
+void MainWindow::openExternalPath(const QString &path)
+{
+    if (!path.isEmpty()) {
+        openExternalFile(path);
+    }
+
+    if (isMinimized()) {
+        showNormal();
+    }
+    raise();
+    activateWindow();
+}
+
+void MainWindow::openExternalFile(const QString &path)
+{
+    // Same as a command-line launch: a missing file is created empty.
+    if (!QFileInfo::exists(path)) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly)) {
+            MessageBoxHelper::critical(this, tr("Could not create file: %1").arg(path), file.errorString());
+            return;
+        }
+    }
+
+    // A lone, empty, unmodified Untitled tab is the startup seed; replace it
+    // rather than leaving "Untitled | file.md" (TextEdit behaviour).
+    DocumentTab *seed = nullptr;
+    if (tabs.size() == 1) {
+        MarkdownDocument *doc = tabs[0]->document();
+        if (doc && doc->isNew() && !doc->isModified() && doc->isEmpty()) {
+            seed = tabs[0];
+        }
+    }
+
+    openPath(path);
+
+    if (seed && tabs.size() > 1) {
+        const int seedIndex = tabs.indexOf(seed);
+        if (seedIndex >= 0) {
+            closeTabAt(seedIndex);
+        }
     }
 }
 
@@ -1670,7 +1803,7 @@ QStringList MainWindow::currentSavedFilePaths() const
             continue;
         }
         seen.insert(abs);
-        paths.append(abs);
+        paths.append(QFileInfo(doc->filePath()).absoluteFilePath());
     }
     return paths;
 }
@@ -1689,7 +1822,7 @@ void MainWindow::updateTabLabel(int index)
     }
 
     auto *tab = tabs[index];
-    QString name = tab->document()->displayName();
+    QString name = tabLabelFor(tab->document());
 
     if (tab->document()->isModified()) {
         name = "• " + name;
@@ -1697,6 +1830,7 @@ void MainWindow::updateTabLabel(int index)
 
     tabBar->setTabText(index, name);
     tabBar->setTabToolTip(index, tab->document()->filePath().isEmpty() ? name : tab->document()->filePath());
+    refreshFilesList();
 }
 
 void MainWindow::autoSaveCurrentDocumentOnFocusChange()
@@ -1799,14 +1933,8 @@ void MainWindow::setupActions()
         QString filePath = QFileDialog::getOpenFileName(this, tr("Open File"), startDir,
             tr("Markdown files (*.md *.markdown *.mdown *.mkd *.mkdn *.txt);;All files (*)"));
 
-        if (filePath.isEmpty()) {
-            return;
-        }
-
-        if (Workspace::isWorkspaceFile(filePath)) {
-            openWorkspaceAtPath(filePath, /*replaceTabs=*/ true);
-        } else {
-            addDocumentTab(Bookmark(filePath));
+        if (!filePath.isEmpty()) {
+            openPath(filePath);
         }
     });
 
@@ -1846,15 +1974,7 @@ void MainWindow::setupActions()
             Q_UNUSED(checked)
 
             if (action->data().isValid()) {
-                Library library;
-                Bookmark location = library.lookup(action->data().toString());
-
-                if (location.isNull()) {
-                    location = Bookmark(action->data().toString());
-                }
-
-                addDocumentTab(location);
-                refreshRecentFiles();
+                openRecentFile(action->data().toString());
             }
         });
     }
@@ -1913,7 +2033,7 @@ void MainWindow::setupActions()
 
     // Edit Menu Actions - delegated to current tab's editor via lambdas.
 
-    auto editorAction = [this]<typename Ret>(Ret (MarkdownEditor::*method)()) {
+    auto editorAction = [this]<typename Ret, typename Cls>(Ret (Cls::*method)()) {
         return [this, method]() {
             if (auto *ed = currentEditor()) (ed->*method)();
         };
@@ -2206,6 +2326,7 @@ void MainWindow::setupTabBar()
         if (activeBeforeMove) {
             activeTabIndex = tabs.indexOf(activeBeforeMove);
         }
+        refreshFilesList();
     });
 }
 
@@ -2405,25 +2526,14 @@ void MainWindow::setupStatusBar()
     midLayout->addWidget(statusIndicator, 0, Qt::AlignCenter);
     statusIndicator->hide();
 
-    // Start the statistics indicator without a document stats source - it
-    // will be retargeted to the active tab's DocumentStatistics via
-    // wireActiveTab().
-    statisticsIndicator = new StatisticsIndicator(nullptr, this->sessionStats, this);
+    // Full path of the active document; set in changeDocumentDisplayName().
+    filePathIndicator = new QLabel();
+    filePathIndicator->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
-    if ((appSettings->favoriteStatistic() >= 0)
-            && (appSettings->favoriteStatistic() < statisticsIndicator->count())) {
-        statisticsIndicator->setCurrentIndex(appSettings->favoriteStatistic());
-    }
-    else {
-        statisticsIndicator->setCurrentIndex(0);
-    }
-
-    connect(statisticsIndicator, QOverload<int>::of(&QComboBox::currentIndexChanged), appSettings, &AppSettings::setFavoriteStatistic);
-
-    midLayout->addWidget(statisticsIndicator, 0, Qt::AlignCenter);
+    midLayout->addWidget(filePathIndicator, 0, Qt::AlignCenter);
     midWidget->setContentsMargins(0, 0, 0, 0);
     statusBarLayout->addWidget(midWidget, 1, 1, 1, 1, Qt::AlignCenter);
-    statusBarWidgets.append(statisticsIndicator);
+    statusBarWidgets.append(filePathIndicator);
 
     button = new QToolButton();
     button->setDefaultAction(appAction(AppActions::DarkMode));
@@ -2544,7 +2654,18 @@ void MainWindow::setupSidebar()
     sidebar->setMaximumWidth(0.5 * layoutScreenAvailableWidth());
 
     folderViewWidget = new FolderViewWidget(this);
-    sidebar->addTab(primaryIconTheme->icon("open-file"), folderViewWidget, tr("Folder View"));
+    filesViewWidget = new FilesViewWidget(folderViewWidget,
+                                          primaryIconTheme->icon("open-file"),
+                                          primaryIconTheme->icon("open-recent"),
+                                          this);
+    sidebar->addTab(primaryIconTheme->icon("open-file"), filesViewWidget, tr("Files"));
+    connect(filesViewWidget, &FilesViewWidget::listModeChanged, this, &MainWindow::refreshFilesList);
+    connect(filesViewWidget, &FilesViewWidget::openEntrySelected, this, [this](int index) {
+        if (index >= 0 && index < tabs.size()) {
+            tabBar->setCurrentIndex(index);
+        }
+    });
+    connect(filesViewWidget, &FilesViewWidget::recentFileSelected, this, &MainWindow::openRecentFile);
 
     workspaceViewWidget = new WorkspaceViewWidget(this);
     sidebar->addTab(primaryIconTheme->icon("documentation"), workspaceViewWidget, tr("Workspace"));

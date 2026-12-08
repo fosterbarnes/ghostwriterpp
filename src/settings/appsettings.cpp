@@ -827,7 +827,15 @@ AppSettings::AppSettings()
         << "Courier New"
         << "Courier";
 
-    QString monospaceFont = QFont(d->firstAvailableFont(preferredMonospaceFonts), 12).toString();
+    // Default document font size (96-DPI points, see theme/fontscale.h).
+    // Slightly smaller on macOS, where 12 reads large next to native apps.
+#ifdef Q_OS_MACOS
+    const int defaultFontSize = 11;
+#else
+    const int defaultFontSize = 12;
+#endif
+
+    QString monospaceFont = QFont(d->firstAvailableFont(preferredMonospaceFonts), defaultFontSize).toString();
 
     // GitHub markdown body uses a system-ui stack; on Windows 10 + Firefox the
     // first match is typically Segoe UI. Size 16px ~= 12pt at 96dpi.
@@ -848,7 +856,7 @@ AppSettings::AppSettings()
                               << "Arial";
 
     QString previewBodyDefault =
-        QFont(d->firstAvailableFontFamily(preferredPreviewBodyFonts), 12).toString();
+        QFont(d->firstAvailableFontFamily(preferredPreviewBodyFonts), defaultFontSize).toString();
 
     // Last but not least, load some basic settings from the configuration file,
     // but only those that need special validation.  Things like window

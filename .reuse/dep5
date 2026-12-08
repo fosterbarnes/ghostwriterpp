@@ -4,10 +4,9 @@ Upstream-Contact: Megan Conkle <megan.conkle@kdemail.net>
 Source: https://invent.kde.org/office/ghostwriter
 
 Files: .github/*.md
-       .release-it.json
        *.md
        autotest/README.md
-       resources/*
+       .res/*
 Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: GPL-3.0-or-later
@@ -17,14 +16,14 @@ Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: GPL-3.0-or-later
 
-Files: resources/icons/*ghostwriter.png
-       resources/icons/sc-apps-ghostwriter.svg
-       resources/windows/ghostwriter.ico
-       resources/mac/ghostwriter.icns
+Files: .res/icon/icon*.png
+       .res/icon/icon.svg
+       .res/icon/icon.ico
+       .res/icon/icon.icns
 Copyright: Megan Conkle <megan.conkle@kdemail.net>
 License: CC-BY-SA-4.0
 
-Files: resources/icons/kdeapp.svg
+Files: .res/icon/kdeapp.svg
 Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: LGPL-3.0-or-later
@@ -70,8 +69,6 @@ Files: icons/block-quote.svg
        icons/documentation.svg
        icons/donate.svg
        icons/emphasis.svg
-       icons/exclamation-circle.svg
-       icons/exclamation-triangle.svg
        icons/export.svg
        icons/find.svg
        icons/find-next.svg
@@ -83,7 +80,6 @@ Files: icons/block-quote.svg
        icons/indent.svg
        icons/insert-image.svg
        icons/language.svg
-       icons/live-preview.svg
        icons/new-file.svg
        icons/open-file.svg
        icons/open-recent.svg
@@ -93,7 +89,6 @@ Files: icons/block-quote.svg
        icons/preferences.svg
        icons/reload.svg
        icons/rename-file.svg
-       icons/revert.svg
        icons/session-statistics.svg
        icons/settings.svg
        icons/spell-check.svg

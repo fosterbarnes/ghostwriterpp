@@ -2,8 +2,9 @@
 param(
     [ValidateSet("dev", "release", "asan", "unity", "profile", "clazy", "dev-disable-deprecated")][string]$Preset = "release",
     [Alias("c")][switch]$Clean,
-    # Accepted for muscle memory; Craft/Windows builds are x64-only.
+    # Accepted for muscle memory; builds are always native (Windows/Craft x64, macOS this Mac's arch).
     [switch]$X64,
+    # Windows only. macOS uses Homebrew + KF6 built into ~/kf6 (see scriptHelper.ps1).
     [string]$CraftRoot = "C:\CraftRoot",
     [switch]$StrictExeIcon,
     [string]$RepoRoot = "",
@@ -11,7 +12,7 @@ param(
 )
 if ($X64) { Write-Host "Architecture: x64" }
 $ErrorActionPreference = 'Stop'
-. "$PSScriptRoot\scriptHelper.ps1"
+. (Join-Path $PSScriptRoot 'scriptHelper.ps1')
 Write-Host "=== building $projectName... ==="
 
 function Remove-PathWithRetry([Parameter(Mandatory)][string]$Path, [switch]$Recurse, [int]$MaxAttempts = 15, [int]$DelayMs = 350) {
@@ -66,6 +67,11 @@ function Test-HasWindowsSdkLib {
 }
 
 function Initialize-BuildEnvironment([Parameter(Mandatory)][string]$ProjectRoot) {
+    if ($IsMacOS) {
+        Initialize-MacBuildEnvironment
+        Set-Location $ProjectRoot
+        return
+    }
     if (Test-HasWindowsSdkLib) {
         Write-Host "Build environment OK (kernel32.lib visible on LIB.)"
         return
@@ -106,13 +112,14 @@ try {
 
     $cfg = @('--preset', $Preset, '-S', $repoRoot)
     if ($Clean) { $cfg += '--fresh' }
+    if ($IsMacOS) { $cfg += "-DCMAKE_PREFIX_PATH=$(Get-MacCMakePrefixPath)" }
     Write-Host "Configuring..."
     Invoke-NativeCommand -What "CMake configure" -FilePath cmake -ArgumentList $cfg
     Write-Host "Building..."
     Invoke-NativeCommand -What "CMake build" -FilePath cmake -ArgumentList @('--build', $buildDirPath)
 
     $exe = Join-Path $buildDirPath "bin/$ExeFileName"
-    $ico = Join-Path $repoRoot "resources/icons/sc-apps-ghostwriter.ico"
+    $ico = Join-Path $repoRoot ".res/icon/icon.ico"
     $rts = Join-Path $PSScriptRoot "applyIcons.rts"
     if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows) -and
         (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $rts)) {
@@ -141,6 +148,7 @@ try {
         }
     }
 
+    if ($IsMacOS) { Write-Host "App bundle: $(Get-MacAppBundlePath -BuildDirPath $buildDirPath)" }
     Write-Host 'Build complete.'
 }
 finally {

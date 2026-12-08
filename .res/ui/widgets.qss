@@ -184,6 +184,7 @@ QMainWindow QTabBar#documentTabBar {
 QMainWindow QTabBar#documentTabBar::tab {
     background-color: $background-color;
     color: $secondary-label-color;
+    font-size: $tab-font-size;
     padding: 2px 12px 2px 12px;
     margin: 0px;
     border: 0px;
@@ -458,7 +459,7 @@ ghostwriterpp--Sidebar QListWidget {
     padding: 1;
     background-color: $background-color;
     color: $label-color;
-    font-size: 11pt;
+    font-size: $sidebar-font-size;
     font-weight: normal
 }
 
@@ -477,13 +478,38 @@ ghostwriterpp--Sidebar QListWidget::item:selected {
     background-color: $selected-text-bg-color;
 }
 
+/* Section headers ("Open", "Recent") in the Files list */
+ghostwriterpp--Sidebar QListWidget::item:disabled {
+    color: $secondary-label-color;
+    font-weight: bold;
+    padding-top: 4px;
+}
+
+/* Files pane Folder / Open + Recent toggle */
+ghostwriterpp--Sidebar QToolButton#filesViewModeButton {
+    icon-size: 16px;
+    padding: 3px;
+    margin: 0;
+    border: 0;
+    border-radius: 3px;
+    background-color: transparent;
+}
+
+ghostwriterpp--Sidebar QToolButton#filesViewModeButton:hover {
+    background-color: $fill-color-hover;
+}
+
+ghostwriterpp--Sidebar QToolButton#filesViewModeButton:checked {
+    background-color: $tertiary-fill-color;
+}
+
 ghostwriterpp--Sidebar QTreeView {
     outline: none;
     border: 0;
     padding: 1;
     background-color: $background-color;
     color: $label-color;
-    font-size: 11pt;
+    font-size: $sidebar-font-size;
     font-weight: normal;
     alternate-background-color: $secondary-background-color;
     selection-background-color: $selected-text-bg-color;
@@ -518,7 +544,7 @@ ghostwriterpp--Sidebar QLabel {
     padding: 0;
     margin: 0;
     background-color: transparent;
-    font-size: 11pt;
+    font-size: $sidebar-font-size;
     color: $label-color;
 }
 

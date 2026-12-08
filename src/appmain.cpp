@@ -7,12 +7,18 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QDate>
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QLibraryInfo>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QLocale>
+#include <QStandardPaths>
 #include <QTranslator>
 #include <QWindow>
 
@@ -22,6 +28,68 @@
 #include "logging.h"
 #include "mainwindow.h"
 #include "settings/appsettings.h"
+
+#ifdef Q_OS_WIN32
+#include <windows.h>
+#endif
+
+// Single instance: a later launch hands its file to the running window over a
+// local socket (named pipe on Windows) and exits, so an already open file
+// switches to its tab instead of opening a second window. Protocol: one
+// UTF-8 absolute path (or empty = just raise) terminated by '\n'.
+
+// Per user and per app, since the app data path differs per account.
+static QString instanceServerName()
+{
+    const QByteArray scope = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation).toUtf8();
+    return QStringLiteral("ghostwriterpp-")
+        + QString::fromLatin1(QCryptographicHash::hash(scope, QCryptographicHash::Sha1).toHex().left(16));
+}
+
+static bool forwardToRunningInstance(const QString &serverName, const QString &filePath)
+{
+    QLocalSocket socket;
+    socket.connectToServer(serverName);
+    if (!socket.waitForConnected(500)) {
+        return false;
+    }
+
+#ifdef Q_OS_WIN32
+    // We are the process Explorer just launched, so we hold foreground rights;
+    // pass them on or the running window can only flash in the taskbar.
+    AllowSetForegroundWindow(ASFW_ANY);
+#endif
+
+    socket.write(filePath.toUtf8() + '\n');
+    if (!socket.waitForBytesWritten(2000)) {
+        return false;
+    }
+    // The server closes after reading the line.
+    socket.waitForDisconnected(2000);
+    return true;
+}
+
+static void listenForForwardedPaths(QLocalServer *server, ghostwriterpp::MainWindow *window)
+{
+    auto accept = [server, window]() {
+        while (QLocalSocket *socket = server->nextPendingConnection()) {
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            auto readPath = [socket, window]() {
+                if (!socket->canReadLine()) {
+                    return;
+                }
+                const QString path = QString::fromUtf8(socket->readLine()).trimmed();
+                socket->disconnectFromServer();
+                window->openExternalPath(path);
+            };
+            QObject::connect(socket, &QLocalSocket::readyRead, window, readPath);
+            readPath();
+        }
+    };
+    QObject::connect(server, &QLocalServer::newConnection, window, accept);
+    // Launches that connected while the window was being built.
+    accept();
+}
 
 int main(int argc, char *argv[])
 {
@@ -127,7 +195,7 @@ int main(int argc, char *argv[])
     // Set the application metadata.
     KAboutData::setApplicationData(aboutData);
 
-    // Internal name must stay CSS-safe for Qt style sheet selectors (see resources/widgets.qss).
+    // Internal name must stay CSS-safe for Qt style sheet selectors (see .res/ui/widgets.qss).
     QCoreApplication::setApplicationName(QStringLiteral("ghostwriterpp"));
     QGuiApplication::setApplicationDisplayName(
         QCoreApplication::translate("main", "ghostwriter++"));
@@ -183,9 +251,27 @@ int main(int argc, char *argv[])
         filePath = posArgs.first();
     }
 
+    const QString serverName = instanceServerName();
+    const QString forwardPath = filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath();
+    if (forwardToRunningInstance(serverName, forwardPath)) {
+        return 0;
+    }
+
+    // Listen before building the window so launches during startup queue up.
+    // A stale socket file left by a crash (Unix) blocks listen(); remove it.
+    QLocalServer server;
+    QLocalServer::removeServer(serverName);
+    if (!server.listen(serverName)) {
+        qWarning() << "Single-instance server failed:" << server.errorString();
+    }
+
     // Note: --disable-gpu option was already processed. We added it here
     //       only so it is displayed in the help output.
     ghostwriterpp::MainWindow window(filePath);
+
+    if (server.isListening()) {
+        listenForForwardedPaths(&server, &window);
+    }
 
     return app.exec();
 }

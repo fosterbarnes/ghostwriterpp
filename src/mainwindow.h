@@ -20,6 +20,7 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStringList>
 #include <QStringLiteral>
 #include <QTabBar>
 #include <QTimer>
@@ -36,7 +37,6 @@
 #include "statistics/documentstatisticswidget.h"
 #include "statistics/sessionstatistics.h"
 #include "statistics/sessionstatisticswidget.h"
-#include "statistics/statisticsindicator.h"
 #include "theme/svgicontheme.h"
 #include "theme/theme.h"
 #include "theme/themerepository.h"
@@ -45,6 +45,7 @@
 #include "bookmark.h"
 #include "documentmanager.h"
 #include "documenttab.h"
+#include "filesviewwidget.h"
 #include "findreplace.h"
 #include "folderviewwidget.h"
 #include "outlinewidget.h"
@@ -67,6 +68,11 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(const QString &filePath = QString(), QWidget *parent = nullptr);
     virtual ~MainWindow();
+
+    // Open a path handed over from outside (macOS QFileOpenEvent or a second
+    // launch forwarded over the single-instance socket). An empty path only
+    // raises the window. Replaces a pristine Untitled seed tab.
+    void openExternalPath(const QString &path);
 
 protected:
     QSize sizeHint() const  override;
@@ -129,10 +135,11 @@ private:
     QSplitter *splitter;
     Theme theme;
     Sidebar *sidebar;
-    StatisticsIndicator *statisticsIndicator;
+    QLabel *filePathIndicator;
     QLabel *statusIndicator;
     TimeLabel *timeIndicator;
     FolderViewWidget *folderViewWidget = nullptr;
+    FilesViewWidget *filesViewWidget = nullptr;
     WorkspaceViewWidget *workspaceViewWidget = nullptr;
     Workspace *workspace = nullptr;
     OutlineWidget *outlineWidget;
@@ -141,6 +148,11 @@ private:
     SessionStatisticsWidget *sessionStatsWidget;
     QListWidget *cheatSheetWidget;
     bool menuBarMenuActivated;
+
+    // macOS Finder/Dock opens (QFileOpenEvent) that arrive before the
+    // constructor finishes are queued and opened once the window is shown.
+    bool m_constructed = false;
+    QStringList m_pendingExternalOpens;
     bool sidebarHiddenForResize;
     bool focusModeEnabled;
     bool hemingwayModeEnabled;
@@ -192,6 +204,12 @@ private:
 
     // Multi-tab session persistence.
     void persistOpenTabs();
+
+    // Open a document or workspace file by path.
+    void openPath(const QString &path);
+    void openExternalFile(const QString &path);
+    void openRecentFile(const QString &path);
+    void refreshFilesList();
 
     // Workspace.
     bool openWorkspaceAtPath(const QString &path, bool replaceTabs);

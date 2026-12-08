@@ -1,4 +1,4 @@
- # <img src="./resources/icons/sc-apps-ghostwriter.svg" align="left" width="32" style="padding-right:5px"> ghostwriter++
+ # <img src="./.res/icon/icon.svg" align="left" width="32" style="padding-right:5px"> ghostwriter++
 
 *ghostwriter* is a Windows and Linux text editor for Markdown, which is a plain text markup format created by John Gruber. *ghostwriter++* is a fork of the main project that aims to add features like tabs, and in-preview editing. For a tour of the original app's features, please visit the [*ghostwriter* project site](https://ghostwriter.kde.org).
 
@@ -16,8 +16,8 @@
 <table border="0">
 <tbody>
 <tr>
-<td align="center" valign="top"><a href="https://github.com/fosterbarnes/ghostwriterpp/releases/download/v2.1.6-2.6/ghostwriter++Installer_v2.1.6-2.6_win64.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Installer.svg" width="180" height="auto" alt="Windows x64 installer"/></a></td>
-<td align="center" valign="top"><a href="https://github.com/fosterbarnes/ghostwriterpp/releases/download/v2.1.6-2.6/ghostwriter++Portable_v2.1.6-2.6_win64.zip"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Portable.svg" width="180" height="auto" alt="Windows x64 portable ZIP"/></a></td>
+<td align="center" valign="top"><a href="https://github.com/fosterbarnes/ghostwriterpp/releases/download/v2.1.6-2.7/ghostwriter++Installer_v2.1.6-2.7_win64.exe"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Installer.svg" width="180" height="auto" alt="Windows x64 installer"/></a></td>
+<td align="center" valign="top"><a href="https://github.com/fosterbarnes/ghostwriterpp/releases/download/v2.1.6-2.7/ghostwriter++Portable_v2.1.6-2.7_win64.zip"><img src="https://raw.githubusercontent.com/fosterbarnes/res/main/btn/x64Portable.svg" width="180" height="auto" alt="Windows x64 portable ZIP"/></a></td>
 </tr>
 </tbody>
 </table>
@@ -35,15 +35,15 @@ Coming soon.
 
 | <h3>Split View</h3> |
 |:---:|
-| ![Split View](./resources/scr/1.png) |
+| ![Split View](./.res/scr/1.png) |
 
 | <h3>Editor View</h3> |
 |:---:|
-| ![Editor View](./resources/scr/2.png) |
+| ![Editor View](./.res/scr/2.png) |
 
 | <h3>Full Preview</h3> |
 |:---:|
-| ![Full Preview](./resources/scr/3.png) |
+| ![Full Preview](./.res/scr/3.png) |
 
 ## Documentation
 

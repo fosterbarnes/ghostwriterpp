@@ -72,8 +72,6 @@ remove_definitions(-DQT_NO_KEYWORDS)
 remove_definitions(-DQT_NO_CAST_TO_ASCII)
 remove_definitions(-DQT_NO_CAST_FROM_ASCII)
 include(KDECMakeSettings)
-include(ECMInstallIcons)
-include(ECMAddAppIcon)
 include(ECMAddTests)
 include(ECMPoQmTools)
 include(KDEClangFormat)
@@ -118,7 +116,11 @@ endif()
 set(CMAKE_AUTOMOC OFF)
 set(CMAKE_AUTORCC OFF)
 set(CMAKE_AUTOUIC OFF)
+# KDECMakeSettings also turns CMAKE_MACOSX_BUNDLE on, which makes cmark-gfm's
+# CLI install() fail on macOS (no BUNDLE DESTINATION). The app sets its own bundle.
+set(CMAKE_MACOSX_BUNDLE OFF)
 add_subdirectory(3rdparty/cmark-gfm EXCLUDE_FROM_ALL)
+set(CMAKE_MACOSX_BUNDLE ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
@@ -129,24 +131,19 @@ if(KF${KF_MAJOR_VERSION}DocTools_FOUND)
     add_subdirectory(doc)
 endif()
 
-# Add icon files to the application's source files to have CMake bundle them in the executable.
-set(ICONS_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/resources/icons)
-
-set(ICON_FILES
-    ${ICONS_FOLDER}/sc-apps-ghostwriter.svg
-    ${ICONS_FOLDER}/16-apps-ghostwriter.png
-    ${ICONS_FOLDER}/22-apps-ghostwriter.png
-    ${ICONS_FOLDER}/32-apps-ghostwriter.png
-    ${ICONS_FOLDER}/64-apps-ghostwriter.png
-    ${ICONS_FOLDER}/128-apps-ghostwriter.png
-    ${ICONS_FOLDER}/256-apps-ghostwriter.png
-)
+# App icons and platform files live under .res/ (icon/, windows/, mac/, linux/).
+set(RES_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/.res)
+set(ICONS_FOLDER ${RES_FOLDER}/icon)
 
 if(WIN32)
-    target_sources(ghostwriterpp PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/resources/windows/ghostwriterpp.rc)
+    target_sources(ghostwriterpp PRIVATE ${RES_FOLDER}/windows/ghostwriterpp.rc)
 elseif(APPLE)
-    ecm_add_app_icon(ghostwriterpp ICONS ${ICON_FILES} OUTFILE_BASENAME ghostwriterpp)
+    # macOS-style icon, generated from .res/icon/iconMac.png with iconutil.
+    set(_gw_icns ${ICONS_FOLDER}/icon.icns)
+    target_sources(ghostwriterpp PRIVATE ${_gw_icns})
+    # The target lives in src/, so set the bundle location in that directory's scope.
+    set_source_files_properties(${_gw_icns} TARGET_DIRECTORY ghostwriterpp
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 endif()
 
 if(BUILD_TESTING)
@@ -160,35 +157,43 @@ if(APPLE)
 
     set_property(
         TARGET ghostwriterpp
-        PROPERTY MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/resources/mac/MacOSBundleInfo.plist.in
+        PROPERTY MACOSX_BUNDLE_INFO_PLIST ${RES_FOLDER}/mac/MacOSBundleInfo.plist.in
     )
 
-    # These are substituted by CMake into MacOSBundleInfo.plist.in.
-    set(MACOSX_BUNDLE_DISPLAY_NAME "ghostwriter++")
-    set(MACOSX_BUNDLE_GUI_IDENTIFIER "org.kde.ghostwriterpp")
-    set(MACOSX_BUNDLE_BUNDLE_NAME "ghostwriter++")
-    set(MACOSX_BUNDLE_INFO_STRING "ghostwriter++ - A Markdown Editor")
-    set(MACOSX_BUNDLE_LONG_VERSION_STRING "ghostwriter++ ${GHOSTWRITERPP_APP_VERSION}")
-    set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${RELEASE_SERVICE_VERSION_MAJOR}.${RELEASE_SERVICE_VERSION_MINOR}")
-    set(MACOSX_BUNDLE_BUNDLE_VERSION "${GHOSTWRITERPP_APP_VERSION}")
-    set(MACOSX_BUNDLE_COPYRIGHT "2014-${CURRENT_YEAR} the ghostwriter++ authors")
+    # Substituted into MacOSBundleInfo.plist.in. Set as target properties: plain
+    # MACOSX_BUNDLE_* variables only apply to targets created after them.
+    set_target_properties(ghostwriterpp PROPERTIES
+        MACOSX_BUNDLE_ICON_FILE "icon.icns"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.kde.ghostwriterpp"
+        MACOSX_BUNDLE_BUNDLE_NAME "ghostwriter++"
+        MACOSX_BUNDLE_INFO_STRING "ghostwriter++ - A Markdown Editor"
+        MACOSX_BUNDLE_LONG_VERSION_STRING "ghostwriter++ ${GHOSTWRITERPP_APP_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${GHOSTWRITERPP_APP_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${GHOSTWRITERPP_APP_VERSION}"
+        MACOSX_BUNDLE_COPYRIGHT "2014-${CURRENT_YEAR} the ghostwriter++ authors"
+    )
 endif()
 
 install(TARGETS ghostwriterpp ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 
-ecm_install_icons(
-    ICONS ${ICON_FILES}
-    DESTINATION ${KDE_INSTALL_ICONDIR}
-    THEME hicolor
-)
+# hicolor theme icons named "ghostwriter" (Icon= in the .desktop file). Installed by hand
+# because ecm_install_icons requires KDE-style "<size>-apps-<name>" file names.
+foreach(_gw_size 16 22 32 64 128 256)
+    install(FILES ${ICONS_FOLDER}/icon${_gw_size}.png
+        DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/${_gw_size}x${_gw_size}/apps
+        RENAME ghostwriter.png)
+endforeach()
+install(FILES ${ICONS_FOLDER}/icon.svg
+    DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps
+    RENAME ghostwriter.svg)
 
 install(
-    PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/resources/linux/org.kde.ghostwriterpp.desktop
+    PROGRAMS ${RES_FOLDER}/linux/org.kde.ghostwriterpp.desktop
     DESTINATION ${KDE_INSTALL_APPDIR}
 )
 
 install(
-    FILES ${CMAKE_CURRENT_SOURCE_DIR}/resources/linux/org.kde.ghostwriterpp.metainfo.xml
+    FILES ${RES_FOLDER}/linux/org.kde.ghostwriterpp.metainfo.xml
     DESTINATION ${KDE_INSTALL_METAINFODIR}
 )
 

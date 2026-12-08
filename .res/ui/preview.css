@@ -82,7 +82,7 @@ body {
     overflow: hidden;
     color: $text-color;
     background-color: $background-color;
-    font-family: "$body-font-family", ui-serif, serif;
+    font-family: "$body-font-family", system-ui, -apple-system, sans-serif;
     font-size: $body-font-size;
     line-height: 1.5;
 }

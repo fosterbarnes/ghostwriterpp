@@ -124,8 +124,6 @@ SpellCheckDialog::~SpellCheckDialog()
 
 void SpellCheckDialogPrivate::spellCheckDone(const QString &newBuffer)
 {
-    Q_Q(SpellCheckDialog);
-
     Q_UNUSED(newBuffer)
 
     // Set the cursor to its original position before spell check began.

@@ -20,6 +20,7 @@
 #include <QVariant>
 
 #include "chromecolors.h"
+#include "fontscale.h"
 #include "stylesheetbuilder.h"
 #include "theme/svgicontheme.h"
 
@@ -52,15 +53,23 @@ StyleSheetBuilder::StyleSheetBuilder(const ChromeColors &colors,
     m_styleSheetVariables["$editor-font-family"] = sanitizeFontFamily(editorFont);
     m_styleSheetVariables["$body-font-family"] = sanitizeFontFamily(previewTextFont);
     m_styleSheetVariables["$code-font-family"] = sanitizeFontFamily(previewCodeFont);
-    m_styleSheetVariables["$editor-font-size"] = QString("%1pt").arg(editorFont.pointSize());
+    // QSS pt are Qt points (platform-scaled); preview CSS pt are always 96-DPI.
+    m_styleSheetVariables["$editor-font-size"] = QString("%1pt").arg(displayPointSize(editorFont.pointSizeF()));
     m_styleSheetVariables["$body-font-size"] = QString("%1pt").arg(previewTextFont.pointSize());
     m_styleSheetVariables["$code-font-size"] = QString("%1pt").arg(previewCodeFont.pointSize());
 
-    QFont paperFont;
-    paperFont.setStyleHint(QFont::Monospace);
-    paperFont.setFamily(QStringLiteral("Courier New"));
-    paperFont.setPointSize(12);
-    const int em = QFontMetrics(paperFont).horizontalAdvance(QLatin1Char('@'));
+    // Chrome text (sidebar, document tabs). Qt pt are 1px on macOS, where
+    // 11pt reads tiny next to native 13pt; elsewhere keep the existing sizes.
+#ifdef Q_OS_MACOS
+    m_styleSheetVariables["$sidebar-font-size"] = QStringLiteral("13pt");
+    m_styleSheetVariables["$tab-font-size"] = QStringLiteral("13pt");
+#else
+    m_styleSheetVariables["$sidebar-font-size"] = QStringLiteral("11pt");
+    m_styleSheetVariables["$tab-font-size"] =
+        QString("%1pt").arg(QApplication::font("QTabBar").pointSizeF());
+#endif
+
+    const int em = paperCharWidth();
     switch (editorWidth) {
     case EditorWidthNarrow:
         m_styleSheetVariables["$preview-content-max-width"] = QStringLiteral("%1px").arg(em * 60);

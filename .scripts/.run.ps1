@@ -6,7 +6,7 @@ param(
     [switch]$NoBuild,
     [switch]$Log,
     [switch]$DebugLog,
-    # Accepted for muscle memory (musicApp-style). Craft/Windows builds are x64-only.
+    # Accepted for muscle memory (musicApp-style). Builds are native: Windows/Craft x64, macOS this Mac's arch.
     [switch]$X64,
     [string]$CraftRoot = "C:\CraftRoot",
     [switch]$StrictExeIcon,
@@ -19,10 +19,11 @@ if ($Help) {
     Write-Host '.run.ps1 [-Preset release|dev|...] [-Clean] [-NoBuild] [-Log] [-DebugLog] [-- app args...]'
     return
 }
-. "$PSScriptRoot\scriptHelper.ps1"
+. (Join-Path $PSScriptRoot 'scriptHelper.ps1')
 
-# ghostwriter++.exe = CMake OUTPUT_NAME (ghostwriterpp, src/CMakeLists.txt).
-$ExeFileName = "ghostwriter++.exe"
+# ghostwriter++ = CMake OUTPUT_NAME (ghostwriterpp, src/CMakeLists.txt): an .exe on Windows,
+# the executable inside ghostwriter++.app on macOS.
+$ExeFileName = if ($IsMacOS) { 'ghostwriter++' } else { 'ghostwriter++.exe' }
 $repoRoot = Get-CMakeProjectRoot -ScriptsDirectory $PSScriptRoot -RepoRoot $RepoRoot -UseWorkingDirectory:$UseWorkingDirectory
 Set-Location -LiteralPath $repoRoot
 Write-Host "Repository root: $repoRoot"
@@ -32,8 +33,12 @@ foreach ($a in @($AppArgs)) {
     $t = ([string]$a).Trim()
     switch -Regex ($t) {
         '^(?i)(--x64|--64|-x64|-64)$' { $X64 = $true; continue }
-        '^(?i)(--x86|--86|-x86|-86|--arm64|--arm|-arm64|-arm|--portable|--p|-portable|-p)$' {
-            throw "ghostwriter++ Windows builds are x64 only (Craft ABI windows-cl-msvc2022-x86_64). Unsupported: $t"
+        '^(?i)(--arm64|--arm|-arm64|-arm)$' {
+            if ($IsMacOS -and $macArch -eq 'arm64') { continue }
+            throw "Only native builds are supported on this machine. Unsupported: $t"
+        }
+        '^(?i)(--x86|--86|-x86|-86|--portable|--p|-portable|-p)$' {
+            throw "ghostwriter++ builds are 64-bit only. Unsupported: $t"
         }
         default { $appArgList.Add($a) }
     }
@@ -56,7 +61,9 @@ function Stop-GhostwriterApp {
 }
 
 $d = Get-BuildDirectoryNameForPreset -Preset $Preset
-$exePath = Join-Path $repoRoot "$d/bin/$ExeFileName"
+$exePath = if ($IsMacOS) {
+    Join-Path (Get-MacAppBundlePath -BuildDirPath (Join-Path $repoRoot $d)) "Contents/MacOS/$ExeFileName"
+} else { Join-Path $repoRoot "$d/bin/$ExeFileName" }
 $buildScript = Join-Path $PSScriptRoot "build.ps1"
 $debugLogPath = Join-Path ([IO.Path]::GetTempPath()) "ghostwriter++_last_run.log"
 
@@ -74,7 +81,7 @@ try {
         }
         if (-not (Test-Path -LiteralPath $exePath)) { throw "Executable not found: $exePath" }
 
-        Ensure-QtRuntimeFromCraft -ProjectRoot $repoRoot -CraftRoot $CraftRoot
+        if (-not $IsMacOS) { Ensure-QtRuntimeFromCraft -ProjectRoot $repoRoot -CraftRoot $CraftRoot }
         Write-Host "Running: $exePath"
 
         $app = if ($AppArgs -and $AppArgs.Count -gt 0) { @($AppArgs) } else { @() }
@@ -190,7 +197,11 @@ try {
         if (-not $keepRunning -or -not $restartRequested) { break }
     }
 
-    if ($null -ne $exit -and $exit -ne 0) { exit $exit }
+    if ($null -ne $exit -and $exit -ne 0) { throw "$ExeFileName exited with code $exit." }
+}
+catch {
+    closeOut -KeepOpen
+    throw
 }
 finally { Pop-Location }
 closeOut 0

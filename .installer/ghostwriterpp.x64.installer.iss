@@ -27,7 +27,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
 OutputDir=Output
 OutputBaseFilename=ghostwriterpp-x64-installer
-SetupIconFile=..\resources\icons\sc-apps-ghostwriter.ico
+SetupIconFile=..\.res\icon\icon.ico
 SolidCompression=yes
 WizardStyle=classic dark
 

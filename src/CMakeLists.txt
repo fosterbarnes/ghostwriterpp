@@ -69,6 +69,7 @@ target_sources(ghostwriterpp PRIVATE
     documentmanager.cpp
     documenttab.cpp
     documenttabbar.cpp
+    filesviewwidget.cpp
     findreplace.cpp
     folderviewwidget.cpp
     library.cpp
@@ -90,6 +91,7 @@ find_package(Qt${QT_MAJOR_VERSION} ${QT_MIN_VERSION} REQUIRED COMPONENTS
     Concurrent
     Core
     Gui
+    Network
     Svg
     WebChannel
     WebEngineWidgets
@@ -128,6 +130,7 @@ target_link_libraries(ghostwriterpp PRIVATE
     Qt::Concurrent
     Qt::Core
     Qt::Gui
+    Qt::Network
     Qt::Svg
     Qt::WebChannel
     Qt::WebEngineWidgets

@@ -1,10 +1,14 @@
-Files: sc-apps-ghostwriter.svg
-       16-apps-ghostwriter.png
-       22-apps-ghostwriter.png
-       32-apps-ghostwriter.png
-       64-apps-ghostwriter.png
-       128-apps-ghostwriter.png
-       256-apps-ghostwriter.png
+Files: icon.svg
+       icon.png
+       icon.ico
+       icon16.png
+       icon22.png
+       icon32.png
+       icon64.png
+       icon128.png
+       icon256.png
+       iconMac.png
+       icon.icns
 Author: Megan Conkle
 License: CC BY-SA 4.0
   Creative Commons Attribution 4.0 Share-Alike License

@@ -48,6 +48,7 @@
 #include "markdowneditor.h"
 #include "markdownhighlighter.h"
 #include "markdownstates.h"
+#include "theme/fontscale.h"
 
 namespace ghostwriterpp
 {
@@ -108,6 +109,7 @@ public:
     QColor unbreakableSpaceRenderColor;
     bool insertSpacesForTabs;
     int tabWidth;
+    qreal fontPointSize = 12; // Setting value (96-DPI points), before platform scaling.
     EditorWidth editorWidth;
     InterfaceStyle editorCorners;
     int cachedPaperMarginH = -1;
@@ -712,9 +714,13 @@ void MarkdownEditor::setFont(const QString &family, double pointSize)
 {
     Q_D(MarkdownEditor);
     
-    QFont font(family, pointSize);
+    d->fontPointSize = pointSize;
+    const qreal displaySize = displayPointSize(pointSize);
+
+    QFont font(family);
+    font.setPointSizeF(displaySize);
     QPlainTextEdit::setFont(font);
-    d->highlighter->setFont(family, pointSize);
+    d->highlighter->setFont(family, displaySize);
     setTabulationWidth(d->tabWidth);
 }
 
@@ -751,12 +757,7 @@ void MarkdownEditor::setupPaperMargins()
     // will not account for differing DPIs in case the window is moved
     // to a different screen.
     //
-    QFont f;
-    f.setStyleHint(QFont::Monospace);
-    f.setFamily("Courier New");
-    f.setPointSize(12);
-
-    int width = QFontMetrics(f).horizontalAdvance('@');
+    int width = paperCharWidth();
 
     switch (d->editorWidth) {
     case EditorWidthNarrow:
@@ -1085,7 +1086,8 @@ void MarkdownEditor::wheelEvent(QWheelEvent *e)
     }
 
     if ((Qt::ControlModifier == modifier) && (0 != numDegrees)) {
-        int fontSize = this->font().pointSize();
+        Q_D(MarkdownEditor);
+        int fontSize = qRound(d->fontPointSize);
 
         if (numDegrees > 0) {
             fontSize += 1;
@@ -1117,24 +1119,18 @@ void MarkdownEditor::navigateDocument(const int position)
 
 void MarkdownEditor::bold()
 {
-    Q_D(MarkdownEditor);
-
     InlineMarkupToggle toggle(MarkdownNode::Strong);
     toggle(this);
 }
 
 void MarkdownEditor::italic()
 {
-    Q_D(MarkdownEditor);
-    
     InlineMarkupToggle toggle(MarkdownNode::Emph);
     toggle(this);
 }
 
 void MarkdownEditor::strikethrough()
 {
-    Q_D(MarkdownEditor);
-    
     InlineMarkupToggle toggle(MarkdownNode::Strikethrough);
     toggle(this);
 }
@@ -1664,7 +1660,8 @@ void MarkdownEditor::setEditorCorners(InterfaceStyle corners)
 
 void MarkdownEditor::increaseFontSize()
 {
-    int fontSize = this->font().pointSize() + 1;
+    Q_D(MarkdownEditor);
+    int fontSize = qRound(d->fontPointSize) + 1;
 
     setFont(this->font().family(), fontSize);
     emit fontSizeChanged(fontSize);
@@ -1673,7 +1670,8 @@ void MarkdownEditor::increaseFontSize()
 
 void MarkdownEditor::decreaseFontSize()
 {
-    int fontSize = this->font().pointSize() - 1;
+    Q_D(MarkdownEditor);
+    int fontSize = qRound(d->fontPointSize) - 1;
 
     // check for negative value
     if (fontSize <= 0) {

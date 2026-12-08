@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <file>resources/icons/kdeapp.svg</file>
-        <file>resources/icons/sc-apps-ghostwriter.svg</file>
+        <file alias="resources/icons/kdeapp.svg">.res/icon/kdeapp.svg</file>
+        <file alias="resources/icons/sc-apps-ghostwriter.svg">.res/icon/icon.svg</file>
         <file>icons/block-quote.svg</file>
         <file>icons/bug-report.svg</file>
         <file>icons/cheat-sheet.svg</file>
@@ -21,8 +21,6 @@
         <file>icons/donate.svg</file>
         <file>icons/distraction-free-mode.svg</file>
         <file>icons/document-statistics.svg</file>
-        <file>icons/documentation.svg</file>
-        <file>icons/donate.svg</file>
         <file>icons/emphasis.svg</file>
         <file>icons/export.svg</file>
         <file>icons/find.svg</file>
@@ -38,7 +36,6 @@
         <file>icons/language.svg</file>
         <file>icons/layout-editor-only.svg</file>
         <file>icons/layout-preview-only.svg</file>
-        <file>icons/live-preview.svg</file>
         <file>icons/match-case.svg</file>
         <file>icons/new-file.svg</file>
         <file>icons/open-file.svg</file>

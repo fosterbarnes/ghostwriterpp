@@ -1,9 +1,9 @@
 <RCC>
     <qresource prefix="/">
-        <file>resources/preview.css</file>
-        <file>resources/preview.html</file>
-        <file>resources/widgets.qss</file>
-        <file>resources/banner.png</file>
+        <file alias="resources/preview.css">.res/ui/preview.css</file>
+        <file alias="resources/preview.html">.res/ui/preview.html</file>
+        <file alias="resources/widgets.qss">.res/ui/widgets.qss</file>
+        <file alias="resources/banner.png">.res/ui/banner.png</file>
         <file>3rdparty/react/react-dom.production.min.js</file>
         <file>3rdparty/react/react.production.min.js</file>
         <file>3rdparty/react/html-react-parser.js</file>

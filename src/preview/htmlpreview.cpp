@@ -219,8 +219,14 @@ HtmlPreview::HtmlPreview
     });
 
     // Set zoom factor for Chromium browser to account for system DPI settings,
-    // since Chromium assumes 96 DPI as a fixed resolution.
+    // since Chromium assumes 96 DPI as a fixed resolution. Not on macOS:
+    // there Qt reports 72 DPI, but Chromium already uses the same logical
+    // coordinates as Qt (Retina is handled by the device pixel ratio), so
+    // scaling would shrink text, images and tables to 75%.
     //
+#ifdef Q_OS_MACOS
+    setZoomFactor(1.0);
+#else
     qreal horizontalDpi = 96.0;
     if (QScreen *ps = QGuiApplication::primaryScreen()) {
         horizontalDpi = ps->logicalDotsPerInchX();
@@ -231,6 +237,7 @@ HtmlPreview::HtmlPreview
         }
     }
     setZoomFactor(horizontalDpi / 96.0);
+#endif
 
     QWebChannel *channel = new QWebChannel(this);
     channel->registerObject(QStringLiteral("previewProxy"), d->proxy);
