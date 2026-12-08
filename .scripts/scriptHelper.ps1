@@ -283,4 +283,32 @@ function Ensure-QtRuntimeFromCraft {
     Write-Warning "Qt6Core.dll not on PATH and craftenv.ps1 not found at $craftEnv. The app may fail with missing DLL errors."
 }
 
+function testBuildNotesChanged {
+    if (-not (Test-Path -LiteralPath $buildNotes)) { return $false }
+    $subject = "$(Get-Content -LiteralPath $buildNotes -TotalCount 1)".Trim()
+    $last = (& git -C $repoRoot log -1 --format=%s | Out-String).Trim()
+    if ($LASTEXITCODE) { throw "git log failed (exit $LASTEXITCODE)." }
+    [bool]$subject -and $subject -ne $last
+}
+
+# buildNotes.md entries stamped after the last commit. The file is gitignored, so match
+# "## yyyy-MM-dd (~HH:mm)" headings anywhere; that stamp sorts as text.
+function getNewBuildNotesEntries {
+    $notesMd = "$repoRoot\buildNotes.md"
+    if (-not (Test-Path -LiteralPath $notesMd)) { return @() }
+    $head = (& git -C $repoRoot log -1 --format=%cd --date=format-local:'%Y-%m-%d (~%H:%M)' | Out-String).Trim()
+    if ($LASTEXITCODE) { throw "git log failed (exit $LASTEXITCODE)." }
+    $entries = [Collections.Generic.List[string]]::new()
+    $inNew = $false
+    foreach ($line in [IO.File]::ReadAllLines($notesMd)) {
+        if ($line.StartsWith('## ')) {
+            $inNew = $line -match '^## (\d{4}-\d{2}-\d{2} \(~\d{2}:\d{2}\))' -and [string]::CompareOrdinal($Matches[1], $head) -gt 0
+        } elseif ($line -eq '---') {
+            $inNew = $false
+        }
+        if ($inNew) { $entries.Add($line) }
+    }
+    @($entries)
+}
+
 Set-Location -LiteralPath $repoRoot

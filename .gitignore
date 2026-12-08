@@ -80,3 +80,4 @@ Makefile*
 /.installer/Output/
 *.md
 !README.md
+buildNotes.txt

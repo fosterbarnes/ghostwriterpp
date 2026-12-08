@@ -1,0 +1,4 @@
+{
+  "buildNotes": "buildNotes.md",
+  "appPaths": "^(src/|resources/|3rdparty/|icons/|po/|poqm/|\\.installer/|\\.version/|CMakeLists\\.txt$|CMakePresets\\.json$|icons\\.qrc$|resources\\.qrc$|widgets\\.qss$)"
+}
