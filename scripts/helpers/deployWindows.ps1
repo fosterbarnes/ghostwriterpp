@@ -1,20 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Deploy Qt/deps into the release build and zip the portable app.
-# Windows: windeployqt into build-release/bin, zip the folder.
-# macOS: macdeployqt into build-release/bin/ghostwriter++.app (+ KF6 plugins), ad-hoc sign, zip the bundle.
-# Assumes the release build exists (call from prePush after build.ps1).
-#requires -Version 7.0
-
-param(
-    [string]$CraftRoot = "C:\CraftRoot",
-    [ValidateRange(0, 2)][int]$WinDeployVerbose = 0,
-    [switch]$IncludeQtTranslations,
-    [string]$RepoRoot = "",
-    [Alias("cwd")][switch]$UseWorkingDirectory
-)
-$ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'scriptHelper.ps1')
-
+# Makes a folder with the app, Qt and every library it needs.
 function Get-QtInstallPrefix {
     foreach ($exe in @('qtpaths6.exe', 'qtpaths.exe')) {
         $cmd = Get-Command $exe -ErrorAction SilentlyContinue
@@ -94,7 +79,7 @@ function Get-WinDeployQtExe {
             if (Test-Path -LiteralPath $p) { return (Resolve-Path -LiteralPath $p).Path }
         }
     }
-    throw "windeployqt not found on PATH or under QTDIR. Source Craft (see .run.ps1)."
+    throw "windeployqt not found on PATH or under QTDIR. Source Craft first."
 }
 
 function Get-DumpBinExe {
@@ -160,14 +145,12 @@ function Copy-CmarkDllsToBin([Parameter(Mandatory)][string]$BuildRoot, [Paramete
     }
 }
 
-function Invoke-ReleaseFolderCleanup([Parameter(Mandatory)][string]$BinDir, [switch]$QtTranslationsKept) {
+function Invoke-ReleaseFolderCleanup([Parameter(Mandatory)][string]$BinDir) {
     Get-ChildItem -LiteralPath $BinDir -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension -in @('.pdb', '.ilk', '.exp', '.lib', '.ipdb') } |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
-    if (-not $QtTranslationsKept) {
-        $tr = Join-Path $BinDir 'translations'
-        if (Test-Path -LiteralPath $tr) { Remove-Item -LiteralPath $tr -Recurse -Force }
-    }
+    $tr = Join-Path $BinDir 'translations'
+    if (Test-Path -LiteralPath $tr) { Remove-Item -LiteralPath $tr -Recurse -Force }
     foreach ($sub in @('sqldrivers', 'geoservices', 'sensors', 'position', 'scxmldaemon', 'assetimporters', 'texttospeech')) {
         $d = Join-Path $BinDir "plugins\$sub"
         if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
@@ -203,133 +186,20 @@ function Copy-PeDependencyClosure([Parameter(Mandatory)][string]$DumpBin, [Param
     }
 }
 
-# Every Mach-O file in the bundle (executables, dylibs, plugins).
-function Get-MachOFiles([Parameter(Mandatory)][string]$AppPath) {
-    Get-ChildItem -LiteralPath $AppPath -Recurse -File | Where-Object {
-        $_.LinkType -eq $null -and ((& file -b $_.FullName) -match 'Mach-O')
-    }
-}
-
-# Load commands of a Mach-O file, excluding its own install ID.
-function Get-MachODependencies([Parameter(Mandatory)][string]$Path) {
-    $id = @(& otool -D $Path | Select-Object -Skip 1 | ForEach-Object { $_.Trim() })
-    & otool -L $Path | Select-Object -Skip 1 | ForEach-Object {
-        if ($_ -match '^\s*(.+?) \(compatibility version') { $Matches[1] }
-    } | Where-Object { $_ -notin $id }
-}
-
-# macdeployqt leaves some binaries (notably QtWebEngineProcess inside QtWebEngineCore.framework)
-# linked to Homebrew/KF6 paths. Point those at the bundled copies via @rpath, then fail if any
-# external reference remains (the app would only run on this machine).
-function Repair-MacBundleLinks([Parameter(Mandatory)][string]$AppPath) {
-    Write-Host 'Relinking leftover external references to bundled copies ...'
-    $frameworks = Join-Path $AppPath 'Contents/Frameworks'
-    $external = @((Get-BrewPrefix), $kf6Prefix)
-    $isExternal = { param($dep) foreach ($e in $external) { if ($dep.StartsWith("$e/")) { return $true } }; $false }
-    $leaks = @()
-    foreach ($f in (Get-MachOFiles -AppPath $AppPath)) {
-        $changed = $false
-        foreach ($dep in @(Get-MachODependencies $f.FullName | Where-Object { & $isExternal $_ })) {
-            $rel = if ($dep -match '/([^/]+\.framework/.+)$') { $Matches[1] } else { Split-Path -Leaf $dep }
-            if (-not (Test-Path -LiteralPath (Join-Path $frameworks $rel))) {
-                $leaks += "$($f.FullName.Substring($AppPath.Length + 1)) -> $dep (not bundled)"
-                continue
-            }
-            # stderr: "will invalidate the code signature" warnings; the bundle is re-signed below.
-            & install_name_tool -change $dep "@rpath/$rel" $f.FullName 2>$null
-            if ($LASTEXITCODE) { throw "install_name_tool -change $dep failed for $($f.FullName)" }
-            $changed = $true
-        }
-        if (-not $changed) { continue }
-        $rpath = '@loader_path/' + [IO.Path]::GetRelativePath($f.DirectoryName, $frameworks)
-        $rpaths = @(& otool -l $f.FullName | Select-String '^\s*path (.+) \(offset' | ForEach-Object { $_.Matches[0].Groups[1].Value })
-        $hasRpath = $rpaths | Where-Object { [IO.Path]::GetFullPath(($_ -replace '^@loader_path', $f.DirectoryName)) -eq [IO.Path]::GetFullPath($frameworks + '/') -or
-            [IO.Path]::GetFullPath(($_ -replace '^@loader_path', $f.DirectoryName)) -eq [IO.Path]::GetFullPath($frameworks) }
-        if (-not $hasRpath) {
-            & install_name_tool -add_rpath $rpath $f.FullName 2>$null
-            if ($LASTEXITCODE) { throw "install_name_tool -add_rpath failed for $($f.FullName)" }
-        }
-        Write-Host "  relinked: $($f.FullName.Substring($AppPath.Length + 1))"
-    }
-    if ($leaks) { throw "Bundle still references external libraries:`n$($leaks -join "`n")" }
-}
-
-function Invoke-MacDeploy([Parameter(Mandatory)][string]$BuildDirPath) {
-    $app = Get-MacAppBundlePath -BuildDirPath $BuildDirPath
-    if (-not (Test-Path -LiteralPath $app)) { throw "App bundle not found: $app (build release first)" }
-    $macdeployqt = (Get-Command macdeployqt -ErrorAction SilentlyContinue)?.Source
-    if (-not $macdeployqt) { throw 'macdeployqt not found (brew install qtbase).' }
-    $kf6Lib = Join-Path $kf6Prefix 'lib'
-
-    # KF6 runtime plugins (Sonnet spell-check backends, ki18n transcript, icon engine) are
-    # loaded by path, so macdeployqt cannot discover them; copy them under Contents/PlugIns.
-    $plugIns = Join-Path $app 'Contents/PlugIns'
-    $kfPluginSrc = Join-Path $kf6Lib 'plugins'
-    $extraBinaries = @()
-    foreach ($sub in @('kf6', 'kiconthemes6')) {
-        $from = Join-Path $kfPluginSrc $sub
-        if (-not (Test-Path -LiteralPath $from)) { continue }
-        $to = Join-Path $plugIns $sub
-        deleteDir $to
-        New-Item -ItemType Directory -Path $plugIns -Force | Out-Null
-        Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
-        $extraBinaries += @(Get-ChildItem -LiteralPath $to -Recurse -File -Include '*.so', '*.dylib' | ForEach-Object FullName)
-    }
-
-    Write-Host "Running macdeployqt: $macdeployqt"
-    $mdArgs = @($app, "-libpath=$kf6Lib", '-always-overwrite', '-verbose=1')
-    $mdArgs += @($extraBinaries | ForEach-Object { "-executable=$_" })
-    Invoke-NativeCommand -What 'macdeployqt' -FilePath $macdeployqt -ArgumentList $mdArgs
-
-    Repair-MacBundleLinks -AppPath $app
-
-    # Ad-hoc signature: required for arm64 after macdeployqt rewrites binaries. Not notarized,
-    # so first launch from a download needs right-click > Open (or xattr -dr com.apple.quarantine).
-    Write-Host 'Signing (ad-hoc) ...'
-    Invoke-NativeCommand -What 'codesign' -FilePath codesign -ArgumentList @('--force', '--deep', '--sign', '-', $app)
-    Invoke-NativeCommand -What 'codesign verify' -FilePath codesign -ArgumentList @('--verify', '--deep', '--strict', $app)
-    Write-Host "App bundle ready: $app"
-
-    $releaseVer = (readVerFile)[0]
-    $zipOut = Join-Path $BuildDirPath "ghostwriter++_v${releaseVer}_$platformSuffix.zip"
-    if (Test-Path -LiteralPath $zipOut) { Remove-Item -LiteralPath $zipOut -Force }
-    Write-Host "Zipping app bundle -> $zipOut (ditto) ..."
-    # ditto keeps symlinks, permissions and signatures intact (7z/zip break framework bundles).
-    Invoke-NativeCommand -What 'ditto' -FilePath ditto -ArgumentList @('-c', '-k', '--sequesterRsrc', '--keepParent', $app, $zipOut)
-    Write-Host "Zip ready: $zipOut"
-}
-
-if ($IsMacOS) {
-    $repoRoot = Get-CMakeProjectRoot -ScriptsDirectory $PSScriptRoot -RepoRoot $RepoRoot -UseWorkingDirectory:$UseWorkingDirectory
-    Write-Host "Repository root: $repoRoot"
-    Push-Location $repoRoot
-    try { Invoke-MacDeploy -BuildDirPath (Join-Path $repoRoot (Get-BuildDirectoryNameForPreset -Preset release)) }
-    finally { Pop-Location }
-    closeOut 3
-    return
-}
-
-$ExeFileName = "ghostwriter++.exe"
-$repoRoot = Get-CMakeProjectRoot -ScriptsDirectory $PSScriptRoot -RepoRoot $RepoRoot -UseWorkingDirectory:$UseWorkingDirectory
-Write-Host "Repository root: $repoRoot"
-$buildDirPath = Join-Path $repoRoot (Get-BuildDirectoryNameForPreset -Preset release)
-$exePath = Join-Path $buildDirPath "bin/$ExeFileName"
-$binDir = Split-Path -Parent $exePath
-
-Push-Location $repoRoot
-try {
-    if (-not (Test-Path -LiteralPath $exePath)) { throw "Executable not found: $exePath (build release first)" }
-
-    Ensure-QtRuntimeFromCraft -ProjectRoot $repoRoot -CraftRoot $CraftRoot -Strict
-    Ensure-CraftRootQtResourcesForWinDeploy -CraftRoot $CraftRoot
+function deployWindows([string]$BuildDirPath, [string]$BinDir) {
+    New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
+    Copy-Item -LiteralPath "$BuildDirPath/bin/$exeName" -Destination $BinDir
+    $exePath = Join-Path $BinDir $exeName
+    Ensure-QtRuntimeFromCraft -ProjectRoot $repoRoot -CraftRoot $craftRoot -Strict
+    Ensure-CraftRootQtResourcesForWinDeploy -CraftRoot $craftRoot
 
     Write-Host "Copying cmark DLLs into $binDir ..."
     Copy-CmarkDllsToBin -BuildRoot $buildDirPath -DestBin $binDir
 
     $windeployqt = Get-WinDeployQtExe
     Write-Host "Running windeployqt: $windeployqt"
-    $wdArgs = @('--release', '--compiler-runtime', '--skip-plugin-types', 'qmltooling', '--verbose', "$WinDeployVerbose")
-    if (-not $IncludeQtTranslations) { $wdArgs += '--no-translations' }
+    $wdArgs = @('--release', '--compiler-runtime', '--skip-plugin-types', 'qmltooling', '--verbose', '0')
+    $wdArgs += '--no-translations'
     $wdArgs += $exePath
     Invoke-NativeCommand -What "windeployqt" -FilePath $windeployqt -ArgumentList $wdArgs
 
@@ -345,24 +215,8 @@ try {
         Copy-PeDependencyClosure -DumpBin $dumpBin -BinDir $binDir -SeedPes $seeds
     }
 
-    Write-Host "Pruning deploy folder (symbols, unused plugins; -IncludeQtTranslations keeps Qt .qm) ..."
-    Invoke-ReleaseFolderCleanup -BinDir $binDir -QtTranslationsKept:$IncludeQtTranslations
+    Write-Host "Pruning deploy folder (symbols, unused plugins) ..."
+    Invoke-ReleaseFolderCleanup -BinDir $binDir
 
     Write-Host "Release folder ready: $binDir"
-
-    $releaseVer = (readVerFile)[0]
-    $zipOut = Join-Path $buildDirPath "ghostwriter++_v${releaseVer}_win64.zip"
-    if (Test-Path -LiteralPath $zipOut) { Remove-Item -LiteralPath $zipOut -Force }
-    Write-Host "Zipping portable folder -> $zipOut (7z) ..."
-    Push-Location $binDir
-    try {
-        $seven = Get-Command 7z -ErrorAction Stop
-        Invoke-NativeCommand -What "7z" -FilePath $seven.Source -ArgumentList @('a', '-tzip', '-mx=5', $zipOut, '*')
-    }
-    finally { Pop-Location }
-    Write-Host "Zip ready: $zipOut"
 }
-finally {
-    Pop-Location
-}
-closeOut 3

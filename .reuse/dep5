@@ -6,7 +6,7 @@ Source: https://invent.kde.org/office/ghostwriter
 Files: .github/*.md
        *.md
        autotest/README.md
-       .res/*
+       res/*
 Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: GPL-3.0-or-later
@@ -16,14 +16,14 @@ Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: GPL-3.0-or-later
 
-Files: .res/icon/icon*.png
-       .res/icon/icon.svg
-       .res/icon/icon.ico
-       .res/icon/icon.icns
+Files: res/icon/icon*.png
+       res/icon/icon.svg
+       res/icon/icon.ico
+       res/icon/icon.icns
 Copyright: Megan Conkle <megan.conkle@kdemail.net>
 License: CC-BY-SA-4.0
 
-Files: .res/icon/kdeapp.svg
+Files: res/icon/kdeapp.svg
 Copyright: 2014-2022 Megan Conkle <megan.conkle@kdemail.net>
            2022-present KDE
 License: LGPL-3.0-or-later

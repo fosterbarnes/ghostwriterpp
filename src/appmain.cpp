@@ -195,7 +195,7 @@ int main(int argc, char *argv[])
     // Set the application metadata.
     KAboutData::setApplicationData(aboutData);
 
-    // Internal name must stay CSS-safe for Qt style sheet selectors (see .res/ui/widgets.qss).
+    // Internal name must stay CSS-safe for Qt style sheet selectors (see res/ui/widgets.qss).
     QCoreApplication::setApplicationName(QStringLiteral("ghostwriterpp"));
     QGuiApplication::setApplicationDisplayName(
         QCoreApplication::translate("main", "ghostwriter++"));

@@ -131,14 +131,14 @@ if(KF${KF_MAJOR_VERSION}DocTools_FOUND)
     add_subdirectory(doc)
 endif()
 
-# App icons and platform files live under .res/ (icon/, windows/, mac/, linux/).
-set(RES_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/.res)
+# App icons and platform files live under res/ (icon/, windows/, mac/, linux/).
+set(RES_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/res)
 set(ICONS_FOLDER ${RES_FOLDER}/icon)
 
 if(WIN32)
     target_sources(ghostwriterpp PRIVATE ${RES_FOLDER}/windows/ghostwriterpp.rc)
 elseif(APPLE)
-    # macOS-style icon, generated from .res/icon/iconMac.png with iconutil.
+    # macOS-style icon, generated from res/icon/iconMac.png with iconutil.
     set(_gw_icns ${ICONS_FOLDER}/icon.icns)
     target_sources(ghostwriterpp PRIVATE ${_gw_icns})
     # The target lives in src/, so set the bundle location in that directory's scope.

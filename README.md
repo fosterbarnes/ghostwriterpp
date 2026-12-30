@@ -1,4 +1,4 @@
- # <img src="./.res/icon/icon.svg" align="left" width="32" style="padding-right:5px"> ghostwriter++
+ # <img src="./res/icon/icon.svg" align="left" width="32" style="padding-right:5px"> ghostwriter++
 
 *ghostwriter* is a Windows and Linux text editor for Markdown, which is a plain text markup format created by John Gruber. *ghostwriter++* is a fork of the main project that aims to add features like tabs, and in-preview editing. For a tour of the original app's features, please visit the [*ghostwriter* project site](https://ghostwriter.kde.org).
 
@@ -13,6 +13,7 @@
 
 ### Windows
 
+<!-- Quick Reference -->
 <table border="0">
 <tbody>
 <tr>
@@ -21,6 +22,7 @@
 </tr>
 </tbody>
 </table>
+<!-- End Quick Reference -->
 
 ### Linux
 
@@ -35,15 +37,15 @@ Coming soon.
 
 | <h3>Split View</h3> |
 |:---:|
-| ![Split View](./.res/scr/1.png) |
+| ![Split View](./res/scr/1.png) |
 
 | <h3>Editor View</h3> |
 |:---:|
-| ![Editor View](./.res/scr/2.png) |
+| ![Editor View](./res/scr/2.png) |
 
 | <h3>Full Preview</h3> |
 |:---:|
-| ![Full Preview](./.res/scr/3.png) |
+| ![Full Preview](./res/scr/3.png) |
 
 ## Documentation
 

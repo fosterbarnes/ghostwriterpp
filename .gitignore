@@ -77,7 +77,12 @@ Makefile*
 *.code-workspace
 *.ghpp-workspace
 /publish/
-/.installer/Output/
 *.md
 !README.md
 buildNotes.txt
+/commit.md
+/release.md
+/scripts/releaseState.json
+/scripts/releaseState.json.tmp
+/scripts/remoteHelper.ps1
+desktop.ini

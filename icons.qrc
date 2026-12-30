@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <file alias="resources/icons/kdeapp.svg">.res/icon/kdeapp.svg</file>
-        <file alias="resources/icons/sc-apps-ghostwriter.svg">.res/icon/icon.svg</file>
+        <file alias="resources/icons/kdeapp.svg">res/icon/kdeapp.svg</file>
+        <file alias="resources/icons/sc-apps-ghostwriter.svg">res/icon/icon.svg</file>
         <file>icons/block-quote.svg</file>
         <file>icons/bug-report.svg</file>
         <file>icons/cheat-sheet.svg</file>

@@ -1,9 +1,13 @@
+; pack.ps1 passes the version, architecture and file name.
+#undef AppName
 #define AppName "ghostwriterpp"
 #define AppDisplayName "ghostwriter++ (x64)"
 #ifndef AppVersion
 #define AppVersion "0.0.0"
 #endif
+#undef AppPublisher
 #define AppPublisher "fosterbarnes"
+#undef AppURL
 #define AppURL "https://github.com/fosterbarnes/ghostwriterpp"
 #define ExeName "ghostwriter++.exe"
 
@@ -25,9 +29,9 @@ DisableProgramGroupPage=yes
 LicenseFile=..\COPYING
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=commandline
-OutputDir=Output
-OutputBaseFilename=ghostwriterpp-x64-installer
-SetupIconFile=..\.res\icon\icon.ico
+OutputDir=..\publish
+OutputBaseFilename={#OutputName}
+SetupIconFile=..\res\icon\icon.ico
 SolidCompression=yes
 WizardStyle=classic dark
 
@@ -45,7 +49,7 @@ Name: "desktopicon"; Description: "Create Desktop shortcut"; GroupDescription: "
 Name: "startmenuicon"; Description: "{cm:CreateStartMenuIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\build-release\bin\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\build\windows-{#Arch}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#ExeName}"; Tasks: startmenuicon

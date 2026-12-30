@@ -7,7 +7,7 @@ confinement: strict
 grade: stable
 base: core24
 adopt-info: ghostwriter
-icon: $CRAFT_PROJECT_DIR/.res/icon/icon128.png
+icon: $CRAFT_PROJECT_DIR/res/icon/icon128.png
 apps:
   ghostwriter:
     extensions:
